@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Notebook } from "@edgeever/shared";
-import { importsIntoNotebook, type ImportFile, type ImportFormat, type ImportIssue } from "@edgeever/shared/note-import/types";
+import type { ImportFile, ImportFormat, ImportIssue } from "@edgeever/shared/note-import/types";
 import { canConfirmImportDestination, type NoteImportController } from "@/lib/note-import/controller";
 import { getImportFileAccept } from "@/lib/note-import/file-accept";
 import { EVERNOTE_MIGRATION_BLOG_URL } from "@/lib/routes";
@@ -48,11 +48,8 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
   const failure = state.outcome?.failure;
   const markdown = state.format === "markdown";
   const spreadsheet = state.format === "spreadsheet";
-  const docx = state.format === "docx";
-  const filesOnly = spreadsheet || docx;
-  const needsNotebook = importsIntoNotebook(state.format);
-  const allowWorkspaceRoot = !needsNotebook || (markdown && Boolean(state.keepMarkdownRoot));
-  const sourceHint = docx ? "noteImport.docxHint" : spreadsheet ? "spreadsheetImport.hint" : markdown ? "noteImport.markdownHint" : undefined;
+  const needsNotebook = markdown || spreadsheet;
+  const allowWorkspaceRoot = !needsNotebook || Boolean(state.keepMarkdownRoot);
   const canConfirmDestination = canConfirmImportDestination(state);
 
   const selectFiles = (input: HTMLInputElement, folder: boolean) => {
@@ -202,7 +199,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
         <DialogHeader>
           <DialogTitle className="px-8 text-lg font-semibold tracking-tight sm:pl-0">{t("noteImport.importNotes")}</DialogTitle>
           <DialogDescription className="sr-only">
-            {t(sourceHint ?? "noteImport.description")}
+            {t(spreadsheet ? "spreadsheetImport.hint" : markdown ? "noteImport.markdownHint" : "noteImport.description")}
           </DialogDescription>
         </DialogHeader>
 
@@ -225,7 +222,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                       <span className="block text-xs font-medium text-muted-foreground">
                         {t(group === "file" ? "noteImport.fileSources" : "noteImport.appSources")}
                       </span>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <div className={group === "file" ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-3"}>
                         {sources.map((source) => {
                           const active = state.format === source.format;
                           return (
@@ -276,10 +273,10 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                   <Upload className="size-4.5" />
                 </div>
                 <p className="text-sm font-medium text-foreground">
-                  {t(filesOnly ? "noteImport.dropzoneFileTitle" : "noteImport.dropzoneTitle")}
+                  {t(spreadsheet ? "noteImport.dropzoneFileTitle" : "noteImport.dropzoneTitle")}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t(sourceHint ?? "noteImport.dropzoneHint")}
+                  {t(spreadsheet ? "spreadsheetImport.hint" : markdown ? "noteImport.markdownHint" : "noteImport.dropzoneHint")}
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -293,7 +290,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                     <FileUp className="size-3.5" />
                     {t(markdown ? "noteImport.chooseMarkdownFile" : "noteImport.files")}
                   </Button>
-                  {!filesOnly && <Button
+                  {!spreadsheet && <Button
                     type="button"
                     variant="outline"
                     size="sm"
@@ -471,7 +468,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
             </div>
           ) : null}
 
-          {(state.phase === "finished" || (state.phase === "ready" && (docx || (summary?.errors ?? 0) > 0))) && hasIssues ? (
+          {(state.phase === "finished" || (state.phase === "ready" && (summary?.errors ?? 0) > 0)) && hasIssues ? (
             <details
               className={`rounded-xl border p-3 ${(summary?.errors ?? 0) > 0 ? "border-destructive/40 bg-destructive/5" : "border-amber-500/30 bg-amber-500/5"}`}
               open
@@ -531,7 +528,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between border-t border-border/40 pt-3">
-          {!filesOnly && <Button asChild variant="ghost" size="sm" className="px-0 text-muted-foreground hover:text-foreground">
+          {!spreadsheet && <Button asChild variant="ghost" size="sm" className="px-0 text-muted-foreground hover:text-foreground">
             <a href={EVERNOTE_MIGRATION_BLOG_URL} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="mr-1 size-3.5" />
               {t("noteImport.guide")}

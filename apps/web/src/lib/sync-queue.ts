@@ -34,7 +34,6 @@ import { isBrowserOffline } from "@/lib/network-status";
 import { parseTagsText } from "@/lib/utils";
 import { createClientUuid } from "@/lib/client-id";
 import { notebookDeleteIdsFromPayload } from "@/lib/notebook-delete";
-import { notebookUpdateFromPayload } from "@/lib/notebook-update";
 import { acknowledgeNotebookId, hasTemporaryNotebookDependency, notebookRemapTables, repairQueuedNotebookReferences } from "@/lib/notebook-id-remap";
 
 export type { SyncQueueSummary, SyncRunResult } from "@edgeever/shared";
@@ -53,7 +52,7 @@ export const getLocalActionQueueId = (scope: string, kind: LocalActionKind, enti
 export const queueLocalAction = async (scope: string, kind: LocalActionKind, entityId: string, payload: LocalActionPayload, memoId = entityId) => {
   const id = getLocalActionQueueId(scope, kind, entityId);
   const now = new Date().toISOString();
-  const previous = kind === "memo.emptyTrash" || kind === "notebook.update" ? await localDb.syncQueue.get(id) : null;
+  const previous = kind === "memo.emptyTrash" ? await localDb.syncQueue.get(id) : null;
   const previousMemoIds = (previous?.payload as LocalActionPayload | undefined)?.memoIds;
   const queuedPayload = kind === "memo.emptyTrash" && previous?.kind === kind
     ? {
@@ -63,7 +62,7 @@ export const queueLocalAction = async (scope: string, kind: LocalActionKind, ent
           ...(Array.isArray(payload.memoIds) ? payload.memoIds : []),
         ])],
       }
-    : previous?.kind === "notebook.update" ? { ...previous.payload, ...payload } : payload;
+    : payload;
   await localDb.syncQueue.put({
     id,
     kind,
@@ -538,7 +537,7 @@ const deletedMemoIdsFromAction = (item: SyncQueueItem): string[] => {
 const acknowledgeClaimedQueueItem = (item: SyncQueueItem, result: SyncQueueResult): Promise<MemoUpdateAcknowledgement> =>
   localDb.transaction("rw", item.kind === "notebook.create"
     ? [...notebookRemapTables, localDb.drafts]
-    : [localDb.syncQueue, localDb.drafts, localDb.memos, ...(item.kind === "notebook.update" ? [localDb.notebooks] : [])], async () => {
+    : [localDb.syncQueue, localDb.drafts, localDb.memos], async () => {
     const current = await localDb.syncQueue.get(item.id);
     const memo = result && item.kind === "memo.update" && "contentHash" in result
       ? result as MemoDetail
@@ -554,9 +553,6 @@ const acknowledgeClaimedQueueItem = (item: SyncQueueItem, result: SyncQueueResul
     if (ownsClaim && !tableSuccessor) {
       if (item.kind === "notebook.create" && result && "name" in result && item.scope) {
         await acknowledgeNotebookId(item.scope, item.memoId, result as Notebook);
-      }
-      if (item.kind === "notebook.update" && result && "name" in result && item.scope) {
-        await localDb.notebooks.update([item.scope, item.memoId], result as Notebook);
       }
       await localDb.syncQueue.delete(item.id);
       // A successful delete supersedes older conflicted edits to those notes.
@@ -794,7 +790,18 @@ const syncQueueItem = async (item: SyncQueueItem): Promise<SyncQueueResult> => {
   }
   if (item.kind === "notebook.update") {
     const payload = item.payload as LocalActionPayload;
-    const result = await api.updateNotebook(String(payload.notebookId ?? item.memoId), notebookUpdateFromPayload(payload));
+    const result = await api.updateNotebook(String(payload.notebookId ?? item.memoId), {
+      name: typeof payload.name === "string" ? payload.name : undefined,
+      parentId: Object.prototype.hasOwnProperty.call(payload, "parentId") ? (typeof payload.parentId === "string" ? payload.parentId : null) : undefined,
+      sortOrder: typeof payload.sortOrder === "number" ? payload.sortOrder : undefined,
+      icon: payload.icon === null || typeof payload.icon === "string" ? payload.icon : undefined,
+      color: payload.color === null || typeof payload.color === "string" ? payload.color : undefined,
+      textColor: payload.textColor === null || typeof payload.textColor === "string" ? payload.textColor : undefined,
+      iconInverted: typeof payload.iconInverted === "boolean" ? payload.iconInverted : undefined,
+      rowInverted: typeof payload.rowInverted === "boolean" ? payload.rowInverted : undefined,
+      isBold: typeof payload.isBold === "boolean" ? payload.isBold : undefined,
+      colorTarget: payload.colorTarget === "icon" || payload.colorTarget === "name" || payload.colorTarget === "both" ? payload.colorTarget : undefined,
+    });
     return result.notebook;
   }
   if (item.kind === "notebook.create") {

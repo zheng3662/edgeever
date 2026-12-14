@@ -51,7 +51,6 @@ import {
   syncLocalMirror,
   type LocalMemoListParams,
   type LocalMemoListResponse,
-  type LocalMemoOrder,
 } from "@/lib/local-mirror";
 import { discardWebMemoConflict, getMemoUpdateQueueId, putMemoUpdateQueueItem, queueLocalAction, queueMemoCreate, queueMemoDelete, queueMemoRestore, queueMemoUpdate } from "@/lib/sync-queue";
 import { localDb, type MemoUpdateSyncPayload } from "@/lib/local-db";
@@ -243,7 +242,6 @@ const applyRemoteNotebookList = async (
 
 export const createWebRepository = (scope: string): EdgeEverRepository => {
   const isOffline = isBrowserOffline;
-  const allNotesOrder: LocalMemoOrder = { key: "", ids: [] };
 
   return ({
   async listNotebooks(startupTarget) {
@@ -562,11 +560,10 @@ export const createWebRepository = (scope: string): EdgeEverRepository => {
 
   async listMemos(params) {
     if (await isLocalMirrorInitialized(scope) || await hasLocalMirrorData(scope)) {
-      return listLocalMemos(scope, params, allNotesOrder);
+      return listLocalMemos(scope, params);
     }
 
     const remote = await api.listMemos({
-      scope: params.scope,
       notebookId: params.notebookId,
       includeTotal: params.includeTotal,
       // The scope reaches sub-notebooks only when it lists more than the notebook itself.
